@@ -7,6 +7,7 @@ import md5 from 'md5';
 import RNFS from "react-native-fs";
 
 import {IMStandard} from "react-native-im/index";
+import {MEDIA_LONG_SIDE} from '../../../standard/component/bubbleSizes';
 
 
 export type Props = Typings.Action.Display.Params<Typings.Message.VideoBody>;
@@ -33,15 +34,13 @@ export default class extends React.PureComponent<Props, State> {
     private localPath: string;
     private playableDuration: any;
     private displayPath: string;
-    private maxDisplaySize: number;
     private size: Size;
 
     constructor(props: Props) {
         super(props);
-        const {message: {data: {localPath, remotePath, playableDuration, size}}, maxWidth} = props;
+        const {message: {data: {localPath, remotePath, playableDuration, size}}} = props;
         this.remotePath = remotePath;
         this.localPath = localPath;
-        this.maxDisplaySize = maxWidth * 0.6;
         this.size = size;
         this.playableDuration = playableDuration;
     }
@@ -105,10 +104,13 @@ export default class extends React.PureComponent<Props, State> {
         if (Platform.OS === 'ios') {
             localPath = localPath.replace(RNFS.TemporaryDirectoryPath, 'tmp/');
         }
+        // 长边固定值与图片一致（MEDIA_LONG_SIDE，不随屏幕宽度缩放），
+        // 每次计算时读常量而非在构造函数固化，保证列表复用/宽度规则调整后立即生效
+        const longSide = MEDIA_LONG_SIDE;
         const result = new Size();
         const radio = size.height / size.width;
         if (IMStandard.Delegate.func.getVideoMetaData === undefined) {
-            result.width = this.maxDisplaySize;
+            result.width = longSide;
             result.height = result.width * radio;
             return result;
         }
@@ -121,10 +123,10 @@ export default class extends React.PureComponent<Props, State> {
         }
         //land or portrait
         if (rotation == 0 || rotation == 180) {
-            result.width = this.maxDisplaySize;
+            result.width = longSide;
             result.height = result.width * radio;
         } else {
-            result.height = this.maxDisplaySize;
+            result.height = longSide;
             result.width = result.height * radio;
         }
 

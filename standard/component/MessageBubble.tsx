@@ -1,10 +1,12 @@
 import React, { RefObject } from 'react';
-import {Dimensions, ImageSourcePropType, PixelRatio, TouchableWithoutFeedback, View, Platform } from 'react-native';
+import {Dimensions, EmitterSubscription, ImageSourcePropType, PixelRatio, TouchableWithoutFeedback, View, Platform } from 'react-native';
 import ImageCapInset from 'react-native-image-capinsets-next';
 import * as Model from '../model';
 import {Action, Component} from '../typings';
 import delegate from '../delegate';
 import { QuoteMsgBubble } from '../../plugin/message/display';
+import { CARD_WIDTH, MEDIA_LONG_SIDE, textMaxWidth } from './bubbleSizes';
+import { isCardWidthType, isMediaWidthType } from '../model/action';
 
 export interface Props extends Component.MessageBubbleProps {
     leftBubble: ImageSourcePropType;
@@ -24,15 +26,44 @@ export default class extends React.PureComponent<Props, State> {
     protected readonly paddingHorizontal = 5;
     protected bubble: RefObject<View> = React.createRef();
     protected innerView: Action.Display.Result | null = null;
+    protected dimensionsSubscription: EmitterSubscription | null = null;
 
     state: State = {
         enableBubble: false,
     };
 
+    componentDidMount() {
+        // 折叠屏展开/收起等窗口尺寸变化时刷新气泡宽度（本组件为 PureComponent，
+        // 尺寸变化不改变 props，必须自行订阅触发重渲染，render 内再重读窗口尺寸）
+        this.dimensionsSubscription = Dimensions.addEventListener('change', this._onWindowDimensionsChange);
+    }
+
+    componentWillUnmount() {
+        this.dimensionsSubscription?.remove();
+        this.dimensionsSubscription = null;
+    }
+
+    protected _onWindowDimensionsChange = () => {
+        this.forceUpdate();
+    };
+
+    // 气泡宽度按消息类型分派（宽度规则详见 bubbleSizes.ts）：
+    // 图片/视频 = 固定长边；位置/文件/资料卡片等 = 固定卡片宽；文本/语音 = 比例上限 + 封顶
+    protected _bubbleMaxWidth(): number {
+        const messageType = this.props.message.type;
+        if (isMediaWidthType(messageType)) {
+            return MEDIA_LONG_SIDE;
+        }
+        if (isCardWidthType(messageType)) {
+            return CARD_WIDTH;
+        }
+        return textMaxWidth();
+    }
+
     render() {
         const {isSender, touchable, leftBubble, rightBubble, message} = this.props;
         const bubbleImage = isSender ? rightBubble : leftBubble;
-        const maxWidth = Dimensions.get('window').width / 3 * 2;
+        const maxWidth = this._bubbleMaxWidth();
         const paddingLeft = isSender ? 0 : this.paddingHorizontal;
         const paddingRight = isSender ? this.paddingHorizontal : 0;
         const innerMaxWidth = maxWidth - paddingLeft - paddingRight;

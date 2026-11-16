@@ -14,4 +14,10 @@ export default function () {
     displayActions.forEach(function ([messageType, handleFunc]) {
         Model.Action.Display.registerDefault(messageType, handleFunc);
     });
+    // 气泡宽度分派登记（MessageBubble 按此给固定宽度）：
+    // 图片/视频 = 固定长边；位置/文件 = 固定卡片宽
+    Model.Action.registerMediaWidthType(IMConstant.MessageType.image);
+    Model.Action.registerMediaWidthType(IMConstant.MessageType.video);
+    Model.Action.registerCardWidthType(IMConstant.MessageType.location);
+    Model.Action.registerCardWidthType(IMConstant.MessageType.file);
 }
