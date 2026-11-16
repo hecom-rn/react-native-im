@@ -6,6 +6,9 @@ import {showPhotoBrowserPage} from 'react-native-photo-browse';
 import {Typings} from '../../../standard';
 import {MEDIA_CROP_RATIO, MEDIA_LONG_SIDE} from '../../../standard/component/bubbleSizes';
 
+// 方向校验结果按缩略图 uri 缓存：FlatList 复用组件时不重复解码实测
+const measuredSizeCache: {[uri: string]: {width: number; height: number}} = {};
+
 export type Props = Typings.Action.Display.Params<Typings.Message.ImageBody>;
 
 export interface State {
@@ -49,6 +52,41 @@ export default class extends React.PureComponent<Props, State> {
                 });
         } else if (!this.state.size) {
             Image.getSize(this.state.source.uri, (width, height) => this.setState({size: {width, height}}));
+        } else {
+            this._verifySizeOrientation();
+        }
+    }
+
+    // 历史消息的 size 元数据可能宽高颠倒（发送方 ImagePicker 对部分带 EXIF 旋转的
+    // 照片返回的方向与文件像素不符），表现为横向图片按竖向占位。挂载后用缩略图
+    // 实测一次方向，不符时以实测为准；缩略图已进图片缓存，实测近乎免费。
+    protected _verifySizeOrientation() {
+        const uri = this.state.source && this.state.source.uri;
+        const {size} = this.state;
+        if (!uri || !size || size.width === size.height) {
+            return;
+        }
+        const cached = measuredSizeCache[uri];
+        if (cached) {
+            this._applyMeasuredSize(cached);
+            return;
+        }
+        Image.getSize(
+            uri,
+            (width, height) => {
+                measuredSizeCache[uri] = {width, height};
+                this._applyMeasuredSize({width, height});
+            },
+            () => {}
+        );
+    }
+
+    protected _applyMeasuredSize(measured: {width: number; height: number}) {
+        const {size} = this.state;
+        const metaLandscape = size.width > size.height;
+        const realLandscape = measured.width > measured.height;
+        if (metaLandscape !== realLandscape) {
+            this.setState({size: measured});
         }
     }
 

@@ -5,7 +5,7 @@ import { Dimensions } from 'react-native';
 // 屏幕展开/收起后由 MessageBubble 监听 Dimensions 变化刷新比例类宽度。
 
 // 图片/视频长边：等比展示时长边的固定值
-export const MEDIA_LONG_SIDE = 240;
+export const MEDIA_LONG_SIDE = 200;
 // 宽高比超过该阈值（如 ≥3:1 的长截屏）不再等比缩小，固定为阈值比例尺寸裁切展示，
 // 保证长图/宽图内容可辨认（宽或高的下限 = MEDIA_LONG_SIDE / MEDIA_CROP_RATIO = 80）
 export const MEDIA_CROP_RATIO = 3;
