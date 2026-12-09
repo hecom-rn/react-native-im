@@ -258,6 +258,10 @@ const styles = StyleSheet.create({
         marginBottom: 4,
         color: '#999999',
         fontSize: 13,
+        // 系统提示长文案（如邀请多人入群）时 Text 撑满父容器宽度，
+        // 无横向内边距文字会紧贴屏幕左右两侧，对齐微信留边 + 多行居中
+        paddingHorizontal: 12,
+        textAlign: 'center',
     },
     messageStatusImage: {
         width: 20,
