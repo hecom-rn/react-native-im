@@ -5,6 +5,7 @@ import Listener from '@hecom/listener';
 import AudioRecorderPlayer from 'react-native-audio-recorder-player';
 import RNFS from 'react-native-fs';
 import Toast from 'react-native-root-toast';
+import {PLAYING_FRAME_COUNT, PLAYING_FRAME_INTERVAL_MS, playingImageFor} from './VoicePlayingFrames';
 
 const voiceListenerKey = 'react-native-im_VoiceBubble_voice_listener_key'
 const voiceHttpHeaders = {
@@ -62,6 +63,7 @@ export type Props = Typings.Action.Display.Params<Typings.Message.VoiceBody>;
 export interface State {
     isPlaying: boolean;
     isDownloading: boolean;
+    playingFrame: number;
 }
 
 export default class extends React.PureComponent<Props, State> {
@@ -70,10 +72,13 @@ export default class extends React.PureComponent<Props, State> {
     state: State = {
         isPlaying: false,
         isDownloading: false,
+        playingFrame: 0,
     };
     voiceListener: any;
     // 每次动作递增，用于丢弃下载期间被打断（互斥/停止/卸载）的过期回调
     actionSeq: number = 0;
+    // 播放帧轮播定时器（鸿蒙 GIF 动画兜底，见 PLAYING_IMAGES 注释）
+    protected _frameTimer?: ReturnType<typeof setInterval>;
 
     constructor(props: Props) {
         super(props);
@@ -82,6 +87,7 @@ export default class extends React.PureComponent<Props, State> {
             this.actionSeq += 1;
             this.audioRecorderPlayer?.stopPlayer?.();
             this.setState({isPlaying: false, isDownloading: false});
+            this.stopPlayingAnimation();
         });
     }
 
@@ -99,6 +105,7 @@ export default class extends React.PureComponent<Props, State> {
             this.cachedPath = '';
             this.cachedMessageId = '';
             this.setState({isPlaying: false, isDownloading: false});
+            this.stopPlayingAnimation();
             this._prefetch();
         }
     }
@@ -107,6 +114,31 @@ export default class extends React.PureComponent<Props, State> {
         Listener.unregister(voiceListenerKey, this.voiceListener);
         this.actionSeq += 1;
         this.audioRecorderPlayer?.stopPlayer?.();
+        this.stopPlayingAnimation();
+    }
+
+    // 播放帧轮播：推进 playingFrame 并在帧序列长度上循环
+    stepPlayingFrame() {
+        this.setState((prev: State) => ({playingFrame: (prev.playingFrame + 1) % PLAYING_FRAME_COUNT}));
+    }
+
+    // 启动帧轮播定时器；重复调用先清旧定时器，避免叠加步进
+    startPlayingAnimation() {
+        this.stopFrameTimer();
+        this._frameTimer = setInterval(() => this.stepPlayingFrame(), PLAYING_FRAME_INTERVAL_MS);
+    }
+
+    // 完整停止播放动画：结束播放态、复位首帧并清定时器（幂等，可安全重复调用）
+    stopPlayingAnimation() {
+        this.stopFrameTimer();
+        this.setState({isPlaying: false, playingFrame: 0});
+    }
+
+    protected stopFrameTimer() {
+        if (this._frameTimer) {
+            clearInterval(this._frameTimer);
+            this._frameTimer = undefined;
+        }
     }
 
     render() {
@@ -115,9 +147,10 @@ export default class extends React.PureComponent<Props, State> {
         if (this.state.isDownloading) {
             content = <ActivityIndicator style={styles.image} size={'small'} color={'#999999'} />;
         } else {
-            const image = this.state.isPlaying ?
-                (isSender ? require('./image/senderVoicePlaying.gif') : require('./image/receiverVoicePlaying.gif')) :
-                (isSender ? require('./image/senderVoice.png') : require('./image/receiverVoice.png'));
+            // 鸿蒙 RNOH 的 ArkUI Image 对 GIF 帧动画不可靠（source 切换/remount 均不重启循环），
+            // 动画改由 RN 层驱动：GIF 拆帧为静态 png，播放中按 playingFrame 轮播（400ms/帧，与原 GIF 帧延时一致）
+            const staticImage = isSender ? require('./image/senderVoice.png') : require('./image/receiverVoice.png');
+            const image = this.state.isPlaying ? playingImageFor(isSender, this.state.playingFrame) : staticImage;
             content = (
                 <Image
                     style={styles.image}
@@ -144,6 +177,7 @@ export default class extends React.PureComponent<Props, State> {
             this.actionSeq += 1;
             this.audioRecorderPlayer?.stopPlayer();
             this.setState({isPlaying: false});
+            this.stopPlayingAnimation();
             return;
         }
         Listener.trigger(voiceListenerKey);
@@ -154,6 +188,7 @@ export default class extends React.PureComponent<Props, State> {
         const cached = this.cachedMessageId === message.messageId ? this.cachedPath : '';
         if (cached) {
             this.setState({isPlaying: true});
+            this.startPlayingAnimation();
             this._play(cached, seq, duration, true);
             return;
         }
@@ -163,11 +198,13 @@ export default class extends React.PureComponent<Props, State> {
             .then((path) => {
                 if (seq !== this.actionSeq) return;
                 this.setState({isDownloading: false, isPlaying: true});
+                this.startPlayingAnimation();
                 this._play(path, seq, duration);
             })
             .catch((e) => {
                 if (seq !== this.actionSeq) return;
                 this.setState({isDownloading: false, isPlaying: false});
+                this.stopPlayingAnimation();
                 Toast.show('语音下载失败，请稍后重试');
             });
     }
@@ -190,6 +227,7 @@ export default class extends React.PureComponent<Props, State> {
             this.audioRecorderPlayer?.stopPlayer?.();
             RNFS.unlink(path).catch(() => {});
             this.setState({isPlaying: false});
+            this.stopPlayingAnimation();
             if (canRetry) {
                 this.cachedPath = '';
                 this.cachedMessageId = '';
@@ -199,10 +237,12 @@ export default class extends React.PureComponent<Props, State> {
                     const newPath = await this._startDownloadIfNeed();
                     if (seq !== this.actionSeq) return;
                     this.setState({isDownloading: false, isPlaying: true});
+                    this.startPlayingAnimation();
                     return this._play(newPath, seq, duration, false);
                 } catch (e2) {
                     if (seq !== this.actionSeq) return;
                     this.setState({isDownloading: false, isPlaying: false});
+                    this.stopPlayingAnimation();
                     Toast.show('语音下载失败，请稍后重试');
                     console.warn('voice retry failed:', e2 && e2.message);
                     return;
@@ -217,6 +257,7 @@ export default class extends React.PureComponent<Props, State> {
         setTimeout(() => {
             if (seq !== this.actionSeq) return;
             this.setState({isPlaying: false});
+            this.stopPlayingAnimation();
         }, wait);
     }
 
