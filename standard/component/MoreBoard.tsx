@@ -1,6 +1,5 @@
 import React from 'react';
-import {Dimensions, Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import {Image, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import * as Model from '../model';
 import BottomBar from './BottomBar';
 
@@ -13,38 +12,25 @@ export default class extends React.PureComponent {
         getItems: () => [],
     };
 
-    itemWidth = 60;
     lineHeight = 120;
     innerHorizontal = 30;
+    // 每页两行，每行恒 4 个等分槽：大屏（折叠展开/平板横屏）不再按固定 itemWidth 折算槽数，
+    // 避免 space-between 空隙被固定宽空占位稀释导致按钮挤在面板一侧（bug 71330678）
+    pageSize = 8;
 
     render() {
         const {imId, chatType, getItems} = this.props;
         const allItems = getItems(imId, chatType);
-        const {width, height} = Dimensions.get('window');
         const style = {
             height: this.lineHeight * 2,
         };
+        const count = Math.floor((allItems.length - 1) / this.pageSize) + 1;
         return (
-            <SafeAreaInsetsContext.Consumer>
-                {(insets) => {
-                    let pageSize;
-                    if (width < height) {
-                        pageSize = 8;
-                    } else {
-                        const safeLeft = insets?.left || 0;
-                        const safeRight = insets?.right || 0;
-                        pageSize = Math.floor((width - safeLeft - safeRight - this.innerHorizontal * 2) / this.itemWidth) * 2;
-                    }
-                    const count = Math.floor((allItems.length - 1) / pageSize) + 1;
-                    return (
-                        <View style={[styles.view, style]}>
-                            {new Array(count).fill(1).map((_, pageNumber) => {
-                                return this._renderPage(allItems, pageNumber, pageSize);
-                            })}
-                        </View>
-                    );
-                }}
-            </SafeAreaInsetsContext.Consumer>
+            <View style={[styles.view, style]}>
+                {new Array(count).fill(1).map((_, pageNumber) => {
+                    return this._renderPage(allItems, pageNumber, this.pageSize);
+                })}
+            </View>
         );
     }
 
@@ -100,6 +86,7 @@ export default class extends React.PureComponent {
             <TouchableOpacity
                 key={index}
                 activeOpacity={0.6}
+                style={styles.cell}
                 onPress={item.onPress.bind(this, onPressParams)}
             >
                 <View style={styles.cellContainer}>
@@ -118,8 +105,9 @@ export default class extends React.PureComponent {
     };
 
     _renderEmptyItem = (index) => {
+        // 空占位与真按钮同为 flex:1 槽，保证每行 4 等分
         const style = {
-            width: this.itemWidth,
+            flex: 1,
             height: this.lineHeight,
         };
         return <View key={index} style={style} />;
@@ -146,6 +134,10 @@ const styles = StyleSheet.create({
     rowContainer: {
         flexDirection: 'row',
         justifyContent: 'space-between',
+        alignItems: 'center',
+    },
+    cell: {
+        flex: 1,
         alignItems: 'center',
     },
     cellContainer: {
