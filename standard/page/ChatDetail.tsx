@@ -21,7 +21,7 @@ import delegate from '../delegate';
 import * as Model from '../model';
 import * as PageKeys from '../pagekey';
 import { Conversation, Event, Message } from '../typings';
-import { DateUtil, guid } from '../util';
+import { DateUtil, guid, sendFailureMessage } from '../util';
 import NaviBar from '@hecom/react-native-pure-navigation-bar';
 
 interface ChatDetailProps {
@@ -379,8 +379,8 @@ export default class ChatDetail extends React.PureComponent<ChatDetailProps> {
                 }
                 sendCallBackFunc && sendCallBackFunc();
             })
-            .catch(() => {
-                Toast.show(t('i18n_im_578a923254eb0314'));
+            .catch((err: any) => {
+                Toast.show(sendFailureMessage(err));
                 sendCallBackFunc && sendCallBackFunc();
             });
     }

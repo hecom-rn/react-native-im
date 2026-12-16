@@ -14,7 +14,7 @@ import Listener from '@hecom/listener';
 import Toast from 'react-native-root-toast';
 import { Component, Event, Message } from '../typings';
 import delegate from '../delegate';
-import { DateUtil } from '../util';
+import { DateUtil, sendFailureMessage } from '../util';
 import { Icon } from 'core/common';
 import HecomModel from 'core/model';
 
@@ -204,9 +204,14 @@ export default class extends React.PureComponent<Props, State> {
 
     protected _resend() {
         const { imId, chatType, message } = this.props;
-        delegate.model.Message.sendMessage(imId, chatType, message, {}).then(() => {
-            Toast.show(t('i18n_im_34c680feb9c93f0c'));
-        });
+        delegate.model.Message.sendMessage(imId, chatType, message, {})
+            .then(() => {
+                Toast.show(t('i18n_im_34c680feb9c93f0c'));
+            })
+            .catch((err: any) => {
+                // 重发失败要给出提示（消息状态已由 sendMessage 回写为失败）
+                Toast.show(sendFailureMessage(err));
+            });
     }
 
     protected _showMembersName() {
